@@ -35,13 +35,13 @@ android {
         create("genericRelease") {
             keyAlias = gradleLocalProperties(rootDir, providers).getProperty("GENERIC_KEY_ALIAS")
             keyPassword = gradleLocalProperties(rootDir, providers).getProperty("GENERIC_KEY_PASSWORD")
-            storeFile = file(gradleLocalProperties(rootDir, providers).getProperty("GENERIC_STORE_FILE"))
+            storeFile = gradleLocalProperties(rootDir, providers).getProperty("GENERIC_STORE_FILE")?.let { file(it) }
             storePassword = gradleLocalProperties(rootDir, providers).getProperty("GENERIC_STORE_PASSWORD")
         }
         create("playstoreRelease") {
             keyAlias = gradleLocalProperties(rootDir, providers).getProperty("PLAYSTORE_KEY_ALIAS")
             keyPassword = gradleLocalProperties(rootDir, providers).getProperty("PLAYSTORE_KEY_PASSWORD")
-            storeFile = file(gradleLocalProperties(rootDir, providers).getProperty("PLAYSTORE_STORE_FILE"))
+            storeFile = gradleLocalProperties(rootDir, providers).getProperty("PLAYSTORE_STORE_FILE")?.let { file(it) }
             storePassword = gradleLocalProperties(rootDir, providers).getProperty("PLAYSTORE_STORE_PASSWORD")
         }
     }
@@ -95,4 +95,5 @@ dependencies {
     implementation(libs.bundles.kotlinx.coroutines)
 
     implementation(project(":api"))
+    testImplementation("junit:junit:4.13.2")
 }
