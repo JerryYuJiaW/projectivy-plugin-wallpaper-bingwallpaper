@@ -3,44 +3,33 @@ package tv.projectivy.plugin.wallpaperprovider.photooftheday
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
-import android.util.Log
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import java.io.File
 import tv.projectivy.plugin.wallpaperprovider.api.Event
 import tv.projectivy.plugin.wallpaperprovider.api.IWallpaperProviderService
 import tv.projectivy.plugin.wallpaperprovider.api.Wallpaper
 import tv.projectivy.plugin.wallpaperprovider.api.WallpaperDisplayMode
 import tv.projectivy.plugin.wallpaperprovider.api.WallpaperType
 
-class WallpaperProviderService: Service() {
-
-    private val json by lazy {
-        Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            allowTrailingComma = true
-        }
+class WallpaperProviderService : Service() {
+    private val cache by lazy {
+        DailyWallpaperCache(File(cacheDir, "daily-wallpapers.json"), NetClientManager::request)
     }
 
     override fun onCreate() {
         super.onCreate()
         PreferencesManager.init(this)
-        NetClientManager.init(this)
     }
 
-    override fun onBind(intent: Intent): IBinder {
-        // Return the interface.
-        return binder
-    }
+    override fun onBind(intent: Intent): IBinder = binder
 
     private val binder = object : IWallpaperProviderService.Stub() {
         override fun getWallpapers(event: Event?): List<Wallpaper> {
-            // Don't care about the event : as the updateMode was declared as update_mode_time_elapsed
-            // We will only receive this event, so no need to filter out other events
-            return runBlocking {
-                fetchWallpapers()
+            // The synchronous IPC call runs on a Binder thread in the plugin process.
+            return cache.get(PreferencesManager.wallpaperSourceUrl).map {
+                Wallpaper(
+                    "https://www.bing.com" + it.url, WallpaperType.IMAGE,
+                    WallpaperDisplayMode.DEFAULT, it.title, it.copyrightlink, it.copyright
+                )
             }
         }
 
@@ -50,41 +39,6 @@ class WallpaperProviderService: Service() {
 
         override fun setPreferences(params: String) {
             PreferencesManager.import(params)
-        }
-
-    }
-
-    suspend fun fetchWallpapers(): List<Wallpaper> {
-        val jsonString = loadJson(PreferencesManager.wallpaperSourceUrl)
-        return parseJson(jsonString)
-    }
-
-    suspend fun loadJson(url: String): String? {
-        return withContext(Dispatchers.IO) {
-            NetClientManager.request(url)
-        }
-    }
-
-    suspend fun parseJson(jsonString: String?): List<Wallpaper> {
-        return withContext(Dispatchers.Default) {
-            try {
-                if (jsonString.isNullOrBlank()) {
-                    return@withContext emptyList()
-                }
-
-                // Parse the JSON and extract the "images" array
-                val response = json.decodeFromString<BingResponse>(jsonString)
-
-                // Convert the list of BingWallpaper objects into a list of Wallpaper objects
-                response.images
-                .map { Wallpaper("https://www.bing.com"+it.url, WallpaperType.IMAGE,
-                    WallpaperDisplayMode.DEFAULT, it.title, it.copyrightlink, it.copyright) }
-                // Filter out any wallpapers with an empty URI
-                .filter { it.uri.isNotBlank() }
-            } catch (e: Exception) {
-                Log.e("JSON Parsing", "Error parsing JSON: $e")
-                emptyList()
-            }
         }
     }
 }
